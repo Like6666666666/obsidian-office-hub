@@ -467,3 +467,115 @@ function chip(label, cmd, plugin, need) {
   VIEW_TYPE
 });
 module.exports = module.exports.default || module.exports;
+/* ob-office-hub 应用内更新：直链写死、可选更新、只替换程序文件 */
+const { PluginSettingTab, Setting, Notice, requestUrl } = require("obsidian");
+(function () {
+	const REPO = "Like6666666666/obsidian-office-hub";
+	const RAW = `https://raw.githubusercontent.com/${REPO}/main/`;
+	const ID = "ob-office-hub";
+
+	function cmpVer(a, b) {
+		const pa = String(a || "0").replace(/^v/i, "").split(/[.\-+]/).map((x) => parseInt(x, 10) || 0);
+		const pb = String(b || "0").replace(/^v/i, "").split(/[.\-+]/).map((x) => parseInt(x, 10) || 0);
+		for (let i = 0; i < Math.max(pa.length, pb.length); i++) {
+			const d = (pa[i] || 0) - (pb[i] || 0);
+			if (d) return d > 0 ? 1 : -1;
+		}
+		return 0;
+	}
+
+	class HubUpdateTab extends PluginSettingTab {
+		constructor(app, plugin) {
+			super(app, plugin);
+			this.plugin = plugin;
+			this.state = "idle";
+			this.latest = "";
+			this.message = "";
+			this.btn = null;
+		}
+		display() {
+			const { containerEl } = this;
+			containerEl.empty();
+			containerEl.createEl("h3", { text: "版本与更新" });
+			new Setting(containerEl)
+				.setName("当前版本")
+				.setDesc(`v${this.plugin.manifest.version} · 更新只替换 main.js / manifest.json / styles.css，data.json 与笔记不会动。`);
+			new Setting(containerEl)
+				.setName("检查更新")
+				.setDesc("下载源写死在插件内，可选是否更新。")
+				.addButton((b) => {
+					this.btn = b;
+					this.paint();
+					b.onClick(() => this.primary());
+				});
+			if (this.message) containerEl.createEl("p", { text: this.message, cls: "setting-item-description" });
+		}
+		hasNew() {
+			return !!this.latest && cmpVer(this.latest, this.plugin.manifest.version) > 0;
+		}
+		paint() {
+			if (!this.btn) return;
+			if (this.state === "checking") return this.btn.setButtonText("检查中…").setDisabled(true);
+			if (this.state === "done") return this.btn.setButtonText("重启后生效").setDisabled(true);
+			if (this.state === "error") return this.btn.setButtonText("检查失败，重试").setDisabled(false);
+			if (this.hasNew()) return this.btn.setButtonText(`点击更新 v${this.latest}`).setDisabled(false).setCta();
+			if (this.state === "latest") return this.btn.setButtonText("当前为最新版本").setDisabled(true).removeCta();
+			this.btn.setButtonText("检查更新").setDisabled(false).removeCta();
+		}
+		async primary() {
+			if (this.hasNew()) return this.install();
+			return this.check();
+		}
+		async check() {
+			this.state = "checking";
+			this.message = "";
+			this.paint();
+			try {
+				const res = await requestUrl({ url: `${RAW}manifest.json`, cache: false, headers: { "Cache-Control": "no-cache" } });
+				const data = JSON.parse(res.text);
+				const ver = String(data.version || "").replace(/^v/i, "");
+				if (!ver) throw new Error("版本号缺失");
+				this.latest = ver;
+				this.state = cmpVer(ver, this.plugin.manifest.version) > 0 ? "idle" : "latest";
+				this.message = this.hasNew() ? `发现新版本 v${ver}，点按钮更新。` : `已是最新版本 v${this.plugin.manifest.version}。`;
+			} catch (e) {
+				this.state = "error";
+				this.message = `检查失败：${e && e.message ? e.message : "网络不可用"}`;
+			}
+			this.paint();
+			this.display();
+		}
+		async install() {
+			this.state = "checking";
+			this.message = "正在下载并替换插件文件…";
+			this.paint();
+			const cfg = this.app.vault.configDir;
+			try {
+				for (const f of ["main.js", "manifest.json", "styles.css"]) {
+					const res = await requestUrl({ url: `${RAW}${f}`, cache: false });
+					if (res.status !== 200) continue;
+					await this.app.vault.adapter.write(`${cfg}/plugins/${ID}/${f}`, res.text);
+				}
+				this.state = "done";
+				this.message = `已更新到 v${this.latest}。请在「设置 → 第三方插件」里关闭再启用本插件（或重启 Obsidian），数据不受影响。`;
+				new Notice(`办公工具箱已更新到 v${this.latest}，重载插件后生效`);
+			} catch (e) {
+				this.state = "error";
+				this.message = `更新失败：${e && e.message ? e.message : "下载或写入失败"}，未改动现有文件。`;
+				new Notice("办公工具箱更新失败，现有版本仍可正常使用");
+			}
+			this.paint();
+			this.display();
+		}
+	}
+
+	const Orig = module.exports.default || module.exports;
+	class OfficeHubWithUpdate extends Orig {
+		async onload() {
+			await super.onload();
+			this.addSettingTab(new HubUpdateTab(this.app, this));
+		}
+	}
+	module.exports = OfficeHubWithUpdate;
+	module.exports.default = OfficeHubWithUpdate;
+})();
