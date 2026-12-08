@@ -1,3 +1,11 @@
+## Installation & Usage
+
+1. Copy `main.js`, `manifest.json` and `styles.css` into `<vault>/.obsidian/plugins/ob-office-hub/`.
+2. Restart Obsidian, then enable **Office Hub** in Settings → Community plugins.
+3. Click the briefcase icon in the left ribbon to open the panel, or right-click a `.md` / `.canvas` file and pick an item under "办公工具箱".
+
+The panel buttons call commands from three companion plugins (Fixed Templates, Code Assist, Page Clipper). Install them so the buttons have something to run; if a plugin is missing the panel tells you which one to enable.
+
 # 办公工具箱 Office Hub
 
 Obsidian 的办公入口插件：左侧边栏一个按钮，右键菜单一个选项，把「模板 · 剪藏 · 代码」收进同一个面板。
